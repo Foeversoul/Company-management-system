@@ -1,0 +1,43 @@
+# 节点 3：意图分支（条件分支节点）
+# 触发条件：code_parse 输出 intent
+# 职责：按意图将流量路由到不同分支
+#
+#   分支结构（串联两个 if-else，逻辑清晰可维护）：
+#   [if_intent]  intent == "greeting"      ──→ 问候回复分支
+#        │ false
+#        ▼
+#   [if_dataop]  intent == "data_operation" ──→ 数据操作提示分支
+#        │ false
+#        ▼
+#   进入 RAG 流程（权限过滤）
+
+node:
+  id: "if_intent"
+  type: "if-else"
+  title: "意图分支：问候"
+  conditions:
+    - key: "{{#code_parse.intent#}}"
+      comparison_operator: "is"
+      value: "greeting"
+  branches:
+    case_1: "问候分支（llm_greeting）"
+    default: "继续判断 data_operation（if_dataop）"
+
+---
+
+node:
+  id: "if_dataop"
+  type: "if-else"
+  title: "意图分支：数据操作"
+  conditions:
+    - key: "{{#code_parse.intent#}}"
+      comparison_operator: "is"
+      value: "data_operation"
+  branches:
+    case_1: "数据操作提示分支（tmp_dataop）"
+    default: "RAG 流程（code_permission）"
+
+  # 可扩展性说明
+  note: |
+    新增意图时（如 complaint），只需增加一个 if-else 节点并连接到
+    对应的处理分支，无需改动现有节点。

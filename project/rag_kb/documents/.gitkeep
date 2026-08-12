@@ -1,0 +1,8 @@
+# 知识文档目录
+# 将以下文档放入此目录：
+# - employee_handbook.pdf  员工手册
+# - finance_policy.pdf     财务报销制度
+# - attendance_rule.pdf    考勤管理办法
+# - salary_system.pdf      薪酬管理制度
+#
+# 支持 PDF 与 Word 格式，由 scripts/preprocess.py 自动清洗

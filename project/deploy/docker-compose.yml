@@ -1,0 +1,12 @@
+# deploy/docker-compose.yml
+# 此文件为部署专用编排，与根目录 docker-compose.yml 功能一致
+# 实际使用时建议直接使用根目录的 docker-compose.yml
+# 本文件保留作为部署文档参考
+
+# 启动方式：在项目根目录执行
+#   docker-compose up -d
+# 或指定本文件：
+#   docker-compose -f deploy/docker-compose.yml up -d
+
+# 详细服务定义见根目录 /docker-compose.yml
+# 此处仅保留说明，避免重复维护两份配置

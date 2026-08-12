@@ -1,0 +1,52 @@
+# 节点 4：权限过滤（代码节点）
+# 触发条件：意图非 greeting / data_operation，进入 RAG 流程
+# 职责：按用户角色构建知识库检索过滤条件，防止越权检索
+#
+#   角色权限矩阵：
+#   | 角色     | 可见范围                          |
+#   |----------|-----------------------------------|
+#   | boss     | 全部文档（不过滤）                |
+#   | finance  | 财务文档 + 公开文档               |
+#   | employee | 人事制度 + 行政管理（公开类）     |
+
+node:
+  id: "code_permission"
+  type: "code"
+  code_language: "python3"
+
+  code: |
+    def main(role_code: str, department: str) -> dict:
+        """根据用户角色构建知识库检索过滤条件。
+
+        boss：可检索全部文档
+        finance：财务文档 + 公开文档
+        employee：仅公开文档
+        """
+        if role_code == "boss":
+            where_filter = None  # 不过滤，Boss 可检索全部
+        elif role_code == "finance":
+            where_filter = {
+                "$or": [
+                    {"department": {"$in": ["财务部", "all"]}},
+                    {"category": "财务报销"},
+                ]
+            }
+        else:
+            # 普通员工仅可见人事制度与行政管理类公开文档
+            where_filter = {"category": {"$in": ["人事制度", "行政管理"]}}
+
+        return {"where_filter": where_filter}
+
+  # 输入（来自开始节点）
+  inputs:
+    role_code: "{{#start.role_code#}}"
+    department: "{{#start.department#}}"
+
+  # 输出：ChromaDB where 过滤条件（dict | null）
+  output:
+    where_filter: "dict|null"
+
+  # 可扩展性说明
+  note: |
+    若后续引入元数据字段（如 security_level），在此函数中补充规则即可，
+    不影响上游节点。

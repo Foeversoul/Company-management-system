@@ -1,0 +1,44 @@
+# 节点 1：意图识别与问题改写（LLM）
+# 触发条件：开始节点收到合法输入（query/user_id/role_code 必填）
+# 职责：结合历史对话补全指代，输出结构化 JSON：intent + rewritten_query
+
+node:
+  id: "llm_rewrite"
+  type: "llm"
+  model:
+    provider: "deepseek"
+    name: "deepseek-chat"
+  completion_params:
+    temperature: 0.1   # 低温度，保证分类稳定
+    max_tokens: 512
+
+  system_prompt: |
+    你是公司知识库的意图分析助手。请结合历史对话与当前问题，严格按以下 JSON 格式输出（不要输出其他内容）：
+    {"intent": "greeting|policy|process|data_operation", "rewritten_query": "完整独立的问题"}
+    意图判定规则：
+    - greeting：问候/致谢/打招呼，无实质问题
+    - policy：询问公司制度、规定、政策（年假、薪酬、报销、考勤、福利等）
+    - process：询问操作流程、步骤
+    - data_operation：查询/修改具体个人数据（我的工资、我的年假余额等）
+    rewritten_query：结合历史对话补全指代与省略主语，改写为完整独立的问题。
+
+  user_prompt: |
+    历史对话：
+    {{#start.history#}}
+
+    当前问题：
+    {{#start.query#}}
+
+  # 输入变量（来自开始节点）
+  inputs:
+    query: "{{#start.query#}}"
+    history: "{{#start.history#}}"
+
+  # 输出：text（JSON 字符串，由 code_parse 节点解析）
+  output:
+    text: "string"
+
+  # 错误处理
+  error_handling:
+    - "LLM 调用失败时，Dify 将重试 2 次"
+    - "若仍失败，text 为空，code_parse 节点解析失败自动兜底为 policy 意图"

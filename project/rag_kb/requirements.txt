@@ -1,0 +1,18 @@
+# RAG 知识库处理依赖
+chromadb==0.4.24
+sentence-transformers==2.5.1
+
+# 文档解析
+pypdf==4.2.0
+python-docx==1.1.0
+
+# 关键词检索（BM25）
+rank-bm25==0.2.2
+jieba==0.42.1
+
+# 重排序
+FlagEmbedding==1.2.10
+
+# 工具
+pyyaml==6.0.1
+loguru==0.7.2

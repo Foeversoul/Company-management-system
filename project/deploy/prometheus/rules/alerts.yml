@@ -1,0 +1,41 @@
+# Prometheus 告警规则
+groups:
+  - name: company-auth-alerts
+    rules:
+      # 后端服务宕机
+      - alert: BackendDown
+        expr: up{job="backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "后端服务不可用"
+          description: "后端服务 {{ $labels.instance }} 已离线超过 1 分钟"
+
+      # 接口响应时间过长
+      - alert: HighResponseTime
+        expr: histogram_quantile(0.95, http_request_duration_seconds_bucket) > 1.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "接口响应时间超过 1.5s"
+          description: "P95 响应时间: {{ $value }}s"
+
+      # 熔断器开启
+      - alert: CircuitBreakerOpen
+        expr: circuit_breaker_open == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "云端大模型熔断器已开启"
+
+      # MySQL 连接数过高
+      - alert: MysqlHighConnections
+        expr: mysql_global_status_threads_connected > 150
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "MySQL 连接数过高"

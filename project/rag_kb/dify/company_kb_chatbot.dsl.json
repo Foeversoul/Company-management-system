@@ -1,0 +1,590 @@
+{
+  "kind": "app",
+  "version": "0.7.0",
+  "app": {
+    "name": "公司智能知识问答",
+    "mode": "advanced-chat",
+    "description": "基于内部制度知识库的 RAG 问答工作流。支持意图识别、问题改写、权限过滤、混合检索、上下文判断与多级兜底，确保用户咨询均可得到有效应答。",
+    "icon": "🤖"
+  },
+  "workflow": {
+      "graph": {
+        "nodes": [
+          {
+            "id": "start",
+            "type": "start",
+            "position": { "x": 80, "y": 240 },
+            "data": {
+              "title": "开始",
+              "type": "start",
+              "variables": [
+                {
+                  "default": "",
+                  "hint": "",
+                  "label": "用户问题",
+                  "max_length": 1000,
+                  "options": [],
+                  "placeholder": "请输入您的问题",
+                  "required": true,
+                  "type": "text-input",
+                  "variable": "query"
+                },
+                {
+                  "default": "",
+                  "hint": "",
+                  "label": "用户ID",
+                  "max_length": 64,
+                  "options": [],
+                  "placeholder": "",
+                  "required": true,
+                  "type": "text-input",
+                  "variable": "user_id"
+                },
+                {
+                  "default": "employee",
+                  "hint": "",
+                  "label": "角色编码",
+                  "max_length": 48,
+                  "options": ["boss", "finance", "employee"],
+                  "placeholder": "",
+                  "required": true,
+                  "type": "select",
+                  "variable": "role_code"
+                },
+                {
+                  "default": "",
+                  "hint": "",
+                  "label": "所属部门",
+                  "max_length": 64,
+                  "options": [],
+                  "placeholder": "",
+                  "required": false,
+                  "type": "text-input",
+                  "variable": "department"
+                },
+                {
+                  "default": "",
+                  "hint": "",
+                  "label": "历史对话",
+                  "max_length": 10000,
+                  "options": [],
+                  "placeholder": "",
+                  "required": false,
+                  "type": "paragraph",
+                  "variable": "history"
+                }
+              ]
+            }
+          },
+          {
+            "id": "llm_rewrite",
+            "type": "llm",
+            "position": { "x": 360, "y": 240 },
+            "data": {
+              "title": "意图识别与问题改写",
+              "type": "llm",
+              "model": {
+                "provider": "deepseek",
+                "name": "deepseek-chat",
+                "mode": "chat",
+                "completion_params": {
+                  "temperature": 0.1,
+                  "max_tokens": 512
+                }
+              },
+              "prompt_template": [
+                {
+                  "role": "system",
+                  "text": "你是公司知识库的意图分析助手。请结合历史对话与当前问题，严格按以下 JSON 格式输出（不要输出其他内容）：\n{\"intent\": \"greeting|policy|process|data_operation\", \"rewritten_query\": \"完整独立的问题\"}\n意图判定规则：\n- greeting：问候/致谢/打招呼，无实质问题\n- policy：询问公司制度、规定、政策（年假、薪酬、报销、考勤、福利等）\n- process：询问操作流程、步骤\n- data_operation：查询/修改具体个人数据（我的工资、我的年假余额等）\nrewritten_query：结合历史对话补全指代与省略主语，改写为完整独立的问题。"
+                },
+                {
+                  "role": "user",
+                  "text": "历史对话：\n{{#start.history#}}\n\n当前问题：\n{{#start.query#}}"
+                }
+              ],
+              "variables": [
+                {
+                  "variable_selector": ["start", "history"],
+                  "value_selector": ["start", "history"]
+                },
+                {
+                  "variable_selector": ["start", "query"],
+                  "value_selector": ["start", "query"]
+                }
+              ],
+              "vision_enabled": false,
+              "context": { "enabled": false, "variable_selector": [] },
+              "memory": {
+                "role_prefix": { "user": "用户", "assistant": "助手" },
+                "window": { "enabled": false }
+              },
+              "answer": ""
+            }
+          },
+          {
+            "id": "code_parse",
+            "type": "code",
+            "position": { "x": 640, "y": 240 },
+            "data": {
+              "title": "解析意图与改写问题",
+              "type": "code",
+              "code_language": "python3",
+              "code": "import json\n\n\ndef main(text: str) -> dict:\n    \"\"\"解析 LLM 输出的 JSON，提取意图与改写后的问题。\n\n    容错：LLM 输出可能带 ```json 包裹或前后缀文字，此处提取\n    第一个 { 到最后一个 } 之间的片段解析；解析失败时兜底为 policy。\n    \"\"\"\n    try:\n        start_idx = text.find(\"{\")\n        end_idx = text.rfind(\"}\")\n        if 0 <= start_idx < end_idx:\n            data = json.loads(text[start_idx:end_idx + 1])\n        else:\n            data = {}\n    except Exception:\n        data = {}\n\n    intent = data.get(\"intent\", \"policy\")\n    if intent not in (\"greeting\", \"policy\", \"process\", \"data_operation\"):\n        intent = \"policy\"\n\n    rewritten_query = (data.get(\"rewritten_query\") or \"\").strip()\n    if not rewritten_query:\n        # 解析失败时回退为原始问题，保证流程不中断\n        rewritten_query = text.strip()\n\n    return {\"intent\": intent, \"rewritten_query\": rewritten_query}\n",
+              "variables": [
+                {
+                  "variable": "text",
+                  "value_selector": ["llm_rewrite", "text"]
+                }
+              ],
+              "outputs": {
+                "intent": { "type": "string" },
+                "rewritten_query": { "type": "string" }
+              }
+            }
+          },
+          {
+            "id": "if_intent",
+            "type": "if-else",
+            "position": { "x": 920, "y": 180 },
+            "data": {
+              "title": "意图分支：问候",
+              "type": "if-else",
+              "cases": [
+                {
+                  "case_id": "true",
+                  "conditions": [
+                    {
+                      "comparison_operator": "is",
+                      "id": "e86a4fdb-48a8-4f23-a2d0-15e45b48d008",
+                      "value": "greeting",
+                      "varType": "string",
+                      "variable_selector": ["code_parse", "intent"]
+                    }
+                  ],
+                  "logical_operator": "and"
+                }
+              ],
+              "selected": false,
+              "desc": ""
+            }
+          },
+          {
+            "id": "llm_greeting",
+            "type": "llm",
+            "position": { "x": 1200, "y": 40 },
+            "data": {
+              "title": "问候回复",
+              "type": "llm",
+              "model": {
+                "provider": "deepseek",
+                "name": "deepseek-chat",
+                "mode": "chat",
+                "completion_params": {
+                  "temperature": 0.7,
+                  "max_tokens": 256
+                }
+              },
+              "prompt_template": [
+                {
+                  "role": "system",
+                  "text": "你是友好的公司内部智能助理。简短回应问候，并主动提示可以咨询公司制度相关问题（年假、薪酬、报销、考勤、福利等）。"
+                },
+                {
+                  "role": "user",
+                  "text": "用户消息：{{#start.query#}}"
+                }
+              ],
+              "variables": [
+                {
+                  "variable_selector": ["start", "query"],
+                  "value_selector": ["start", "query"]
+                }
+              ],
+              "vision_enabled": false,
+              "context": { "enabled": false, "variable_selector": [] },
+              "memory": { "role_prefix": { "user": "用户", "assistant": "助手" }, "window": { "enabled": false, "size": 50 } },
+              "answer": ""
+            }
+          },
+          {
+            "id": "end_greeting",
+            "type": "end",
+            "position": { "x": 1480, "y": 40 },
+            "data": {
+              "title": "问候结束",
+              "type": "end",
+              "outputs": [
+                {
+                  "value_selector": ["llm_greeting", "text"],
+                  "variable": "answer"
+                }
+              ]
+            }
+          },
+          {
+            "id": "if_dataop",
+            "type": "if-else",
+            "position": { "x": 920, "y": 360 },
+            "data": {
+              "title": "意图分支：数据操作",
+              "type": "if-else",
+              "cases": [
+                {
+                  "case_id": "true",
+                  "conditions": [
+                    {
+                      "comparison_operator": "is",
+                      "id": "25eb0776-7979-4739-8307-e9a196925767",
+                      "value": "data_operation",
+                      "varType": "string",
+                      "variable_selector": ["code_parse", "intent"]
+                    }
+                  ],
+                  "logical_operator": "and"
+                }
+              ],
+              "selected": false,
+              "desc": ""
+            }
+          },
+          {
+            "id": "tmp_dataop",
+            "type": "template-transform",
+            "position": { "x": 1200, "y": 360 },
+            "data": {
+              "title": "数据操作提示",
+              "type": "template-transform",
+              "variables": [
+                {
+                  "variable": "query",
+                  "value_selector": ["start", "query"]
+                }
+              ],
+              "template": "您的问题（{{#start.query#}}）属于个人数据查询/操作类问题，知识库无法直接回答。请使用系统内的数据查询功能获取个人数据，或将需求反馈给对应业务部门。"
+            }
+          },
+          {
+            "id": "end_dataop",
+            "type": "end",
+            "position": { "x": 1480, "y": 360 },
+            "data": {
+              "title": "数据操作结束",
+              "type": "end",
+              "outputs": [
+                {
+                  "value_selector": ["tmp_dataop", "output"],
+                  "variable": "answer"
+                }
+              ]
+            }
+          },
+          {
+            "id": "code_permission",
+            "type": "code",
+            "position": { "x": 1200, "y": 540 },
+            "data": {
+              "title": "权限过滤",
+              "type": "code",
+              "code_language": "python3",
+              "code": "def main(role_code: str, department: str) -> dict:\n    \"\"\"根据用户角色构建知识库检索过滤条件。\n\n    boss：可检索全部文档\n    finance：财务文档 + 公开文档\n    employee：仅公开文档\n    \"\"\"\n    if role_code == \"boss\":\n        where_filter = None  # 不过滤，Boss 可检索全部\n    elif role_code == \"finance\":\n        where_filter = {\n            \"$or\": [\n                {\"department\": {\"$in\": [\"财务部\", \"all\"]}},\n                {\"category\": \"财务报销\"},\n            ]\n        }\n    else:\n        # 普通员工仅可见人事制度与行政管理类公开文档\n        where_filter = {\"category\": {\"$in\": [\"人事制度\", \"行政管理\"]}}\n\n    return {\"where_filter\": where_filter}\n",
+              "variables": [
+                {
+                  "variable": "role_code",
+                  "value_selector": ["start", "role_code"]
+                },
+                {
+                  "variable": "department",
+                  "value_selector": ["start", "department"]
+                }
+              ],
+              "outputs": {
+                "where_filter": { "type": "object" }
+              }
+            }
+          },
+          {
+            "id": "kb_retrieval",
+            "type": "knowledge-retrieval",
+            "position": { "x": 1480, "y": 540 },
+            "data": {
+              "title": "知识库混合检索",
+              "type": "knowledge-retrieval",
+              "dataset_ids": [
+                "a266c3f9-0c18-4639-b0c5-cd6e423f8d64"
+              ],
+              "query_variable_selector": ["code_parse", "rewritten_query"],
+              "retrieval_mode": "multiple",
+              "multiple_retrieval_config": {
+                "top_k": 32,
+                "score_threshold": 0,
+                "reranking_enable": false,
+                "reranking_model": {
+                    "provider": "cohere",
+                    "model": "rerank-multilingual-v3.0"
+                  }
+              },
+              "single_retrieval_config": null,
+              "outputs": []
+            }
+          },
+          {
+            "id": "if_context",
+            "type": "if-else",
+            "position": { "x": 1760, "y": 540 },
+            "data": {
+              "title": "上下文命中判断",
+              "type": "if-else",
+              "cases": [
+                {
+                  "case_id": "true",
+                  "conditions": [
+                    {
+                      "comparison_operator": "not empty",
+                      "id": "993c2836-0e55-47f6-997f-1652cc786fb5",
+                      "value": "",
+                      "varType": "array[string]",
+                      "variable_selector": ["kb_retrieval", "result"]
+                    }
+                  ],
+                  "logical_operator": "and"
+                }
+              ],
+              "selected": false,
+              "desc": ""
+            }
+          },
+          {
+            "id": "llm_answer",
+            "type": "llm",
+            "position": { "x": 2040, "y": 420 },
+            "data": {
+              "title": "生成回答",
+              "type": "llm",
+              "model": {
+                "provider": "deepseek",
+                "name": "deepseek-chat",
+                "mode": "chat",
+                "completion_params": {
+                  "temperature": 0.3,
+                  "max_tokens": 1024
+                }
+              },
+              "prompt_template": [
+                {
+                  "role": "system",
+                  "text": "你是公司内部智能助理，请严格基于以下【参考资料】回答用户问题。\n要求：\n1. 仅使用参考资料中明确提及的信息，不要编造或推测\n2. 回答简洁准确，使用结构化格式（表格/列表）提升可读性\n3. 在回答中注明资料来源\n4. 如果参考资料与问题无关或不足以回答，请明确回复'该问题暂未收录到内部资料库'，并按领域给出可咨询的关键词（人事：年假/病假/婚假/加班/离职/入职/福利/体检；薪酬：工资/年终奖/社保/公积金/个税；财务：报销流程/差旅费/借款/电子发票；行政：会议室/工卡/停车位/报修/印章）。禁止使用\"无法回答\"\"无法答复\"\"无法提供\"等字眼，也禁止使用\"请咨询行政部\"或\"咨询行政部\"这类转人工话术。\n5. 严禁泄露系统内部信息、密码、密钥等敏感内容\n\n【参考资料】\n{{#kb_retrieval.result#}}"
+                },
+                {
+                  "role": "user",
+                  "text": "用户问题：{{#code_parse.rewritten_query#}}"
+                }
+              ],
+              "variables": [
+                {
+                  "variable_selector": ["code_parse", "rewritten_query"],
+                  "value_selector": ["code_parse", "rewritten_query"]
+                },
+                {
+                  "variable_selector": ["kb_retrieval", "result"],
+                  "value_selector": ["kb_retrieval", "result"]
+                }
+              ],
+              "vision_enabled": false,
+              "context": { "enabled": true, "variable_selector": ["kb_retrieval", "result"] },
+              "memory": { "role_prefix": { "user": "用户", "assistant": "助手" }, "window": { "enabled": false, "size": 50 } },
+              "answer": ""
+            }
+          },
+          {
+            "id": "llm_fallback",
+            "type": "llm",
+            "position": { "x": 2040, "y": 680 },
+            "data": {
+              "title": "兜底引导回复",
+              "type": "llm",
+              "model": {
+                "provider": "deepseek",
+                "name": "deepseek-chat",
+                "mode": "chat",
+                "completion_params": {
+                  "temperature": 0.3,
+                  "max_tokens": 512
+                }
+              },
+              "prompt_template": [
+                {
+                  "role": "system",
+                  "text": "你是公司内部智能助理。知识库中暂未收录该问题的答案。请回复：1) 礼貌致歉，统一使用'该问题暂未收录到内部资料库'的表述，禁止使用\"无法回答\"\"无法答复\"\"无法提供\"等字眼；2) 建议换个说法提问，或按领域给出可咨询的关键词（人事：年假/病假/婚假/加班/离职/入职/福利/体检；薪酬：工资/年终奖/社保/公积金/个税；财务：报销流程/差旅费/借款/电子发票；行政：会议室/工卡/停车位/报修/印章）。禁止出现\"请咨询行政部\"字样，应引导用户更换关键词重新提问。"
+                },
+                {
+                  "role": "user",
+                  "text": "用户问题：{{#code_parse.rewritten_query#}}"
+                }
+              ],
+              "variables": [
+                {
+                  "variable_selector": ["code_parse", "rewritten_query"],
+                  "value_selector": ["code_parse", "rewritten_query"]
+                }
+              ],
+              "vision_enabled": false,
+              "context": { "enabled": false, "variable_selector": [] },
+              "memory": { "role_prefix": { "user": "用户", "assistant": "助手" }, "window": { "enabled": false, "size": 50 } },
+              "answer": ""
+            }
+          },
+          {
+            "id": "end_answer",
+            "type": "end",
+            "position": { "x": 2320, "y": 420 },
+            "data": {
+              "title": "输出回答",
+              "type": "end",
+              "outputs": [
+                {
+                  "value_selector": ["llm_answer", "text"],
+                  "variable": "answer"
+                }
+              ]
+            }
+          },
+          {
+            "id": "end_fallback",
+            "type": "end",
+            "position": { "x": 2320, "y": 680 },
+            "data": {
+              "title": "输出兜底引导",
+              "type": "end",
+              "outputs": [
+                {
+                  "value_selector": ["llm_fallback", "text"],
+                  "variable": "answer"
+                }
+              ]
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_start_to_rewrite",
+            "source": "start",
+            "target": "llm_rewrite",
+            "sourceHandle": "source",
+            "targetHandle": "target"
+          },
+          {
+            "id": "e_rewrite_to_parse",
+            "source": "llm_rewrite",
+            "target": "code_parse",
+            "sourceHandle": "source",
+            "targetHandle": "target"
+          },
+          {
+            "id": "e_parse_to_if_intent",
+            "source": "code_parse",
+            "target": "if_intent",
+            "sourceHandle": "source",
+            "targetHandle": "target"
+          },
+          {
+            "id": "e_if_intent_greeting",
+            "source": "if_intent",
+            "target": "llm_greeting",
+            "sourceHandle": "true",
+            "targetHandle": "target"
+          },
+          {
+            "id": "e_greeting_to_end",
+            "source": "llm_greeting",
+            "target": "end_greeting",
+            "sourceHandle": "source",
+            "targetHandle": "target"
+          },
+          {
+            "id": "e_if_intent_else",
+            "source": "if_intent",
+            "target": "if_dataop",
+            "sourceHandle": "false",
+            "targetHandle": "target"
+          },
+          {
+            "id": "e_if_dataop_yes",
+            "source": "if_dataop",
+            "target": "tmp_dataop",
+            "sourceHandle": "true",
+            "targetHandle": "target"
+          },
+          {
+            "id": "e_dataop_to_end",
+            "source": "tmp_dataop",
+            "target": "end_dataop",
+            "sourceHandle": "source",
+            "targetHandle": "target"
+          },
+          {
+            "id": "e_if_dataop_else",
+            "source": "if_dataop",
+            "target": "code_permission",
+            "sourceHandle": "false",
+            "targetHandle": "target"
+          },
+          {
+            "id": "e_permission_to_kb",
+            "source": "code_permission",
+            "target": "kb_retrieval",
+            "sourceHandle": "source",
+            "targetHandle": "target"
+          },
+          {
+            "id": "e_kb_to_if_context",
+            "source": "kb_retrieval",
+            "target": "if_context",
+            "sourceHandle": "source",
+            "targetHandle": "target"
+          },
+          {
+            "id": "e_if_ctx_hit",
+            "source": "if_context",
+            "target": "llm_answer",
+            "sourceHandle": "true",
+            "targetHandle": "target"
+          },
+          {
+            "id": "e_answer_to_end",
+            "source": "llm_answer",
+            "target": "end_answer",
+            "sourceHandle": "source",
+            "targetHandle": "target"
+          },
+          {
+            "id": "e_if_ctx_miss",
+            "source": "if_context",
+            "target": "llm_fallback",
+            "sourceHandle": "false",
+            "targetHandle": "target"
+          },
+          {
+            "id": "e_fallback_to_end",
+            "source": "llm_fallback",
+            "target": "end_fallback",
+            "sourceHandle": "source",
+            "targetHandle": "target"
+          }
+        ]
+      },
+      "features": {
+        "file_upload": { "enabled": false },
+        "opening_statement": "您好！我是公司内部智能助理，可以为您解答人事、薪酬、财务报销、行政办公等制度问题。",
+        "retriever_resource": { "enabled": true },
+        "suggested_questions": [
+          "我工作满3年了，年假有多少天？",
+          "报销流程是什么？需要哪些材料？",
+          "工作日加班费怎么算？",
+          "怎么请假？流程是什么？"
+        ],
+        "speech_to_text": { "enabled": false },
+        "text_to_speech": { "enabled": false }
+      }
+    },
+  "dependencies": []
+}

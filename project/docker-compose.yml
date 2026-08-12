@@ -1,0 +1,188 @@
+# ============================================================
+# 公司权限管理系统 - Docker Compose 编排
+# 包含 6 个服务：MySQL、Redis、ChromaDB、FastAPI、Celery Worker、前端 Nginx
+# 监控组件（Prometheus / Grafana）通过 --profile monitor 可选启动
+# 启动：docker-compose up -d
+# ============================================================
+
+x-common-env: &common-env
+  env_file:
+    - .env
+
+networks:
+  company-net:
+    driver: bridge
+
+volumes:
+  mysql-data:
+  redis-data:
+  chroma-data:
+
+services:
+  # ---------- 1. MySQL 业务数据库 ----------
+  mysql:
+    image: mysql:8.0
+    container_name: company-mysql
+    restart: unless-stopped
+    <<: *common-env
+    # 命令行指定字符集，避免 my.cnf 因文件权限问题被忽略时字符集退回 latin1
+    command: >
+      --default-authentication-plugin=mysql_native_password
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_unicode_ci
+      --skip-character-set-client-handshake
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./deploy/mysql/init:/docker-entrypoint-initdb.d:ro
+      - ./deploy/mysql/conf/my.cnf:/etc/mysql/conf.d/my.cnf:ro
+    networks:
+      - company-net
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ---------- 2. Redis 缓存与会话 ----------
+  redis:
+    image: redis:7-alpine
+    container_name: company-redis
+    restart: unless-stopped
+    command: redis-server /usr/local/etc/redis/redis.conf --requirepass ${REDIS_PASSWORD}
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+      - ./deploy/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    networks:
+      - company-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---------- 3. ChromaDB 向量数据库 ----------
+  chromadb:
+    image: chromadb/chroma:0.4.24
+    container_name: company-chromadb
+    restart: unless-stopped
+    ports:
+      - "${CHROMA_PORT:-8001}:8000"
+    volumes:
+      - chroma-data:/chroma/chroma
+    environment:
+      - IS_PERSISTENT=TRUE
+      - ANONYMIZED_TELEMETRY=FALSE
+    networks:
+      - company-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/heartbeat')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---------- 4. FastAPI 后端 ----------
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: company-backend
+    restart: unless-stopped
+    <<: *common-env
+    environment:
+      - MYSQL_HOST=mysql
+      - REDIS_HOST=redis
+      - CHROMA_HOST=chromadb
+      - CHROMA_PORT=8000
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      chromadb:
+        condition: service_healthy
+    networks:
+      - company-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ---------- 4.1 Celery Worker（后台异步任务：对话摘要生成等） ----------
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: company-worker
+    restart: unless-stopped
+    <<: *common-env
+    environment:
+      - MYSQL_HOST=mysql
+      - REDIS_HOST=redis
+      - CHROMA_HOST=chromadb
+      - CHROMA_PORT=8000
+    command: celery -A app.tasks.celery_app worker --loglevel=info --concurrency=2
+    # 镜像自带针对 HTTP 的 HEALTHCHECK，Celery Worker 不提供 Web 端口，禁用避免误报 unhealthy
+    healthcheck:
+      disable: true
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - company-net
+
+  # ---------- 5. 前端 Nginx ----------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: company-frontend
+    restart: unless-stopped
+    # 宿主 80 已被独立部署的 Dify nginx 反代占用，前端映射到 8080
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+    networks:
+      - company-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # ---------- 6. Prometheus 监控（可选，使用 --profile monitor 启用） ----------
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: company-prometheus
+    restart: unless-stopped
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks:
+      - company-net
+    profiles: ["monitor"]
+
+  # ---------- 7. Grafana 可视化（可选） ----------
+  grafana:
+    image: grafana/grafana:latest
+    container_name: company-grafana
+    restart: unless-stopped
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
+    ports:
+      - "${GRAFANA_PORT:-3030}:3000"
+    volumes:
+      - ./deploy/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./deploy/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+    networks:
+      - company-net
+    profiles: ["monitor"]

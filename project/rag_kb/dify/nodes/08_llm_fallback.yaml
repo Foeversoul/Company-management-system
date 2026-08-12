@@ -1,0 +1,38 @@
+# 节点 8：兜底引导回复（LLM）
+# 触发条件：if_context 未命中（检索结果为空，知识库未收录该问题）
+# 职责：礼貌致歉 + 按领域给出可咨询关键词，引导用户更换措辞重新提问
+#
+# 设计要点：禁止出现"请咨询行政部"字样 —— 以关键词引导替代转人工，
+# 确保任何咨询都能获得有效应答，提升用户体验。
+
+node:
+  id: "llm_fallback"
+  type: "llm"
+  model:
+    provider: "deepseek"
+    name: "deepseek-chat"
+  completion_params:
+    temperature: 0.3
+    max_tokens: 512
+
+  system_prompt: |
+    你是公司内部智能助理。知识库中暂未收录该问题的答案。请回复：
+    1) 礼貌致歉，统一使用"该问题暂未收录到内部资料库"的表述，
+       禁止使用"无法回答""无法答复""无法提供"等字眼；
+    2) 建议换个说法提问，或按领域给出可咨询的关键词
+       （人事：年假/病假/婚假/加班/离职/入职/福利/体检；
+        薪酬：工资/年终奖/社保/公积金/个税；
+        财务：报销流程/差旅费/借款/电子发票；
+        行政：会议室/工卡/停车位/报修/印章）。
+    禁止出现"请咨询行政部"字样，应引导用户更换关键词重新提问。
+
+  user_prompt: |
+    用户问题：{{#code_parse.rewritten_query#}}
+
+    请按规则回复。
+
+  inputs:
+    rewritten_query: "{{#code_parse.rewritten_query#}}"
+
+  output:
+    text: "string"

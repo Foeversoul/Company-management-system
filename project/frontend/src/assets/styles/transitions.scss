@@ -1,0 +1,142 @@
+/* ================================================================
+   全局过渡与动画
+   包含页面切换、组件进出和微交互动效
+   ================================================================ */
+
+/* ── 页面过渡 ── */
+.page-enter-active,
+.page-leave-active {
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.page-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.page-leave-to {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+/* ── 淡入淡出 ── */
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+/* ── 上滑淡入 ── */
+.slide-up-enter-active,
+.slide-up-leave-active {
+  transition: all 0.3s ease;
+}
+
+.slide-up-enter-from {
+  opacity: 0;
+  transform: translateY(16px);
+}
+
+.slide-up-leave-to {
+  opacity: 0;
+  transform: translateY(-16px);
+}
+
+/* ── 缩放弹出 ── */
+.scale-enter-active,
+.scale-leave-active {
+  transition: all 0.25s ease;
+}
+
+.scale-enter-from {
+  opacity: 0;
+  transform: scale(0.92);
+}
+
+.scale-leave-to {
+  opacity: 0;
+  transform: scale(0.92);
+}
+
+/* ── 列表交错入场 ── */
+.list-enter-active {
+  transition: all 0.35s ease;
+}
+
+.list-leave-active {
+  transition: all 0.2s ease;
+}
+
+.list-enter-from {
+  opacity: 0;
+  transform: translateX(-12px);
+}
+
+.list-leave-to {
+  opacity: 0;
+  transform: translateX(12px);
+}
+
+.list-move {
+  transition: transform 0.3s ease;
+}
+
+/* ── 弹性回弹(用于卡片悬停) ── */
+@keyframes bounce-in {
+  0%   { transform: scale(0.96); opacity: 0; }
+  50%  { transform: scale(1.02); }
+  100% { transform: scale(1);    opacity: 1; }
+}
+
+.bounce-in {
+  animation: bounce-in 0.35s ease;
+}
+
+/* ── 脉冲(加载态) ── */
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.5; }
+}
+
+.animate-pulse {
+  animation: pulse 2s ease-in-out infinite;
+}
+
+/* ── 骨架屏闪光 ── */
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #e5e7eb 25%, #f3f4f6 50%, #e5e7eb 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+
+/* ── 卡片悬停提升 ── */
+.hover-lift {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+  }
+}
+
+/* ── 旋转加载图标 ── */
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
+}
+
+/* ── Vue <Transition> 命名动画注册 ── */
+/* 用于 <Transition name="fade"> 等 */

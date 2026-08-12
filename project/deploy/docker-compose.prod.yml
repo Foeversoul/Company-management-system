@@ -1,0 +1,21 @@
+# 生产环境覆盖配置
+# 用法：docker-compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d
+version: "3.9"
+
+services:
+  backend:
+    environment:
+      - BACKEND_DEBUG=false
+      - LOG_LEVEL=WARNING
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4
+    restart: always
+
+  frontend:
+    restart: always
+
+  mysql:
+    restart: always
+    command: --default-authentication-plugin=mysql_native_password --character-set-server=utf8mb4
+
+  redis:
+    restart: always

@@ -1,0 +1,147 @@
+/* ================================================================
+   设计令牌系统 (Design Tokens)
+   统一管理色彩、字体、间距、圆角、阴影、过渡等视觉变量
+   ================================================================ */
+
+// ═══════════════════════════════════════════════════════════════
+// 品牌色彩
+// ═══════════════════════════════════════════════════════════════
+$brand-primary:   #4f6ef7;      // 品牌主色 (靛蓝)
+$brand-primary-light: #7b93fa;  // 主色浅
+$brand-primary-dark:  #3b54d4;  // 主色深
+$brand-primary-bg:    #eef1ff;  // 主色背景
+
+$brand-secondary: #6366f1;      // 辅助色
+
+// ═══════════════════════════════════════════════════════════════
+// 语义色彩
+// ═══════════════════════════════════════════════════════════════
+$color-success: #10b981;
+$color-warning: #f59e0b;
+$color-danger:  #ef4444;
+$color-info:    #6366f1;
+
+$color-success-bg: #ecfdf5;
+$color-warning-bg: #fffbeb;
+$color-danger-bg:  #fef2f2;
+$color-info-bg:    #eef2ff;
+
+// ═══════════════════════════════════════════════════════════════
+// 中性色 (Neutral)
+// ═══════════════════════════════════════════════════════════════
+$neutral-50:  #f9fafb;
+$neutral-100: #f3f4f6;
+$neutral-200: #e5e7eb;
+$neutral-300: #d1d5db;
+$neutral-400: #9ca3af;
+$neutral-500: #6b7280;
+$neutral-600: #4b5563;
+$neutral-700: #374151;
+$neutral-800: #1f2937;
+$neutral-900: #111827;
+
+// ═══════════════════════════════════════════════════════════════
+// 文字
+// ═══════════════════════════════════════════════════════════════
+$text-primary:   $neutral-800;
+$text-regular:   $neutral-600;
+$text-secondary: $neutral-500;
+$text-placeholder: $neutral-400;
+$text-disabled:  $neutral-300;
+$text-inverse:   #ffffff;
+
+// ═══════════════════════════════════════════════════════════════
+// 排版 (Typography)
+// ═══════════════════════════════════════════════════════════════
+$font-family-base: -apple-system, BlinkMacSystemFont, 'Segoe UI',
+                   'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue',
+                   Arial, sans-serif;
+$font-family-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code',
+                   'Source Code Pro', Consolas, monospace;
+
+$font-size-xs:   12px;
+$font-size-sm:   13px;
+$font-size-base: 14px;
+$font-size-md:   15px;
+$font-size-lg:   16px;
+$font-size-xl:   18px;
+$font-size-2xl:  20px;
+$font-size-3xl:  24px;
+$font-size-4xl:  28px;
+
+$line-height-tight:  1.25;
+$line-height-normal: 1.5;
+$line-height-relaxed: 1.75;
+
+$font-weight-normal: 400;
+$font-weight-medium: 500;
+$font-weight-semibold: 600;
+$font-weight-bold: 700;
+
+// ═══════════════════════════════════════════════════════════════
+// 间距 (Spacing Scale - 4px base)
+// ═══════════════════════════════════════════════════════════════
+$spacing-1:  4px;
+$spacing-2:  8px;
+$spacing-3:  12px;
+$spacing-4:  16px;
+$spacing-5:  20px;
+$spacing-6:  24px;
+$spacing-8:  32px;
+$spacing-10: 40px;
+$spacing-12: 48px;
+$spacing-16: 64px;
+
+// ═══════════════════════════════════════════════════════════════
+// 圆角
+// ═══════════════════════════════════════════════════════════════
+$radius-sm:   4px;
+$radius-base: 8px;
+$radius-md:   10px;
+$radius-lg:   12px;
+$radius-xl:   16px;
+$radius-full: 9999px;
+
+// ═══════════════════════════════════════════════════════════════
+// 阴影
+// ═══════════════════════════════════════════════════════════════
+$shadow-sm:  0 1px 2px rgba(0, 0, 0, 0.05);
+$shadow-base:0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+$shadow-md:  0 4px 12px rgba(0, 0, 0, 0.08);
+$shadow-lg:  0 8px 24px rgba(0, 0, 0, 0.1);
+$shadow-xl:  0 16px 48px rgba(0, 0, 0, 0.12);
+
+// ═══════════════════════════════════════════════════════════════
+// 过渡与动画
+// ═══════════════════════════════════════════════════════════════
+$transition-fast:   0.15s ease;
+$transition-base:   0.25s ease;
+$transition-slow:   0.35s ease;
+$transition-slower: 0.5s ease;
+
+// ═══════════════════════════════════════════════════════════════
+// 布局
+// ═══════════════════════════════════════════════════════════════
+$header-height:            56px;
+$sidebar-width:            232px;
+$sidebar-collapsed-width:  64px;
+$content-max-width:        1280px;
+
+// ═══════════════════════════════════════════════════════════════
+// Z-Index 层级
+// ═══════════════════════════════════════════════════════════════
+$z-dropdown:  1000;
+$z-sticky:    1020;
+$z-fixed:     1030;
+$z-modal-bg:  1040;
+$z-modal:     1050;
+$z-popover:   1060;
+$z-tooltip:   1070;
+
+// ═══════════════════════════════════════════════════════════════
+// 兼容旧变量（过渡期）
+// ═══════════════════════════════════════════════════════════════
+$primary-color:   $brand-primary;
+$success-color:   $color-success;
+$warning-color:   $color-warning;
+$danger-color:    $color-danger;

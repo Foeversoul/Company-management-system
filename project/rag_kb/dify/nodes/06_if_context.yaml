@@ -1,0 +1,20 @@
+# 节点 6：上下文命中判断（条件分支节点）
+# 触发条件：kb_retrieval 输出 result
+# 职责：判断是否检索到有效上下文，决定走"生成回答"还是"兜底引导"
+#
+#   [if_context]  result 非空  ──→ 生成回答（llm_answer）
+#        │ false（空）
+#        ▼
+#   兜底引导（llm_fallback）
+
+node:
+  id: "if_context"
+  type: "if-else"
+  title: "上下文命中判断"
+  conditions:
+    - key: "{{#kb_retrieval.result#}}"
+      comparison_operator: "is not empty"
+      value: ""
+  branches:
+    case_1: "生成回答（llm_answer）"
+    default: "兜底引导（llm_fallback）"

@@ -1,0 +1,45 @@
+# 节点 5：知识库混合检索（知识检索节点）
+# 触发条件：权限过滤完成（code_permission 输出 where_filter）
+# 职责：以改写后的问题检索公司制度知识库，召回 Top-32 相关片段
+#
+# 检索策略：
+# - 检索模式：multi（economy 关键词索引，由 Dify 知识库配置决定）
+# - Top-K：32（economy 索引按"命中关键词数"粗排，泛词片段会大量挤占前 8；
+#           调大后由 Dify 的 TF-IDF 余弦重排把高相关片段排到前面）
+# - 相似度阈值：0（economy 关键词检索不产出向量分数，score 由 TF-IDF 余弦
+#           计算，量纲与语义向量不同，0.5 这类阈值会误杀全部片段）
+# - 重排：默认关闭；数据量大后可开启 rerank 提升精度
+#
+# 注意：导入工作流后需将 dataset_ids 替换为实际创建的知识库 ID。
+
+node:
+  id: "kb_retrieval"
+  type: "knowledge-retrieval"
+
+  dataset_ids:
+    - "REPLACE_WITH_YOUR_DATASET_ID"
+
+  query_variable_selector: "{{#code_parse.rewritten_query#}}"
+
+  retrieval_mode: "multi"
+  multiple_retrieval_config:
+    top_k: 32
+    score_threshold: 0             # economy 索引分数量纲为 TF-IDF 余弦，必须为 0
+    reranking_enable: false       # 数据量大后可开启
+    reranking_model:              # 需先在 Dify 配置供应商
+      provider: "cohere"
+      name: "rerank-multilingual-v3.0"
+
+  single_retrieval_config:
+    top_k: 32
+    score_threshold: 0
+
+  # 输出：result（数组，每项含 content/title/score/metadata）
+  output:
+    result: "array"
+    has_context: "由 if_context 节点判断"
+
+  # 错误处理
+  error_handling:
+    - "知识库未配置/数据集为空时，result 为空数组"
+    - "下游 if_context 判断 result 是否为空，空则走兜底分支，流程不会中断"

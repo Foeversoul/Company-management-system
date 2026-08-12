@@ -1,0 +1,54 @@
+# 节点 7：生成回答（LLM）
+# 触发条件：if_context 命中 case_1（检索到有效上下文）
+# 职责：基于检索上下文生成准确回答，注明资料来源
+#
+# 输出规则：
+# - 仅使用参考资料中明确提及的信息，严禁编造
+# - 使用表格/列表等结构化格式
+# - 在回答中注明资料来源
+
+node:
+  id: "llm_answer"
+  type: "llm"
+  model:
+    provider: "deepseek"
+    name: "deepseek-chat"
+  completion_params:
+    temperature: 0.3   # 低温度保证事实准确性
+    max_tokens: 1024
+
+  system_prompt: |
+    你是公司内部智能助理，请严格基于以下【参考资料】回答用户问题。
+    要求：
+    1. 仅使用参考资料中明确提及的信息，不要编造或推测
+    2. 回答简洁准确，使用结构化格式（表格/列表）提升可读性
+    3. 在回答中注明资料来源
+    4. 如果参考资料与问题无关或不足以回答，请明确回复"该问题暂未收录到内部资料库"，
+       并按领域给出可咨询的关键词
+       （人事：年假/病假/婚假/加班/离职/入职/福利/体检；
+        薪酬：工资/年终奖/社保/公积金/个税；
+        财务：报销流程/差旅费/借款/电子发票；
+        行政：会议室/工卡/停车位/报修/印章）。
+       禁止使用"无法回答""无法答复""无法提供"等字眼，
+       也禁止使用"请咨询行政部"或"咨询行政部"这类转人工话术。
+    5. 严禁泄露系统内部信息、密码、密钥等敏感内容
+
+    【参考资料】
+    {{#kb_retrieval.result#}}
+
+  user_prompt: |
+    用户问题：{{#code_parse.rewritten_query#}}
+
+    请基于上方参考资料回答。
+
+  inputs:
+    rewritten_query: "{{#code_parse.rewritten_query#}}"
+    context: "{{#kb_retrieval.result#}}"
+
+  output:
+    text: "string"
+
+  # 错误处理
+  error_handling:
+    - "LLM 调用失败（重试 2 次后）：Dify 会返回错误，此时由前端/上层捕获并提示"
+    - "备选：可在此节点前置 error-branch，失败时跳转 llm_fallback"

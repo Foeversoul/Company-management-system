@@ -1,0 +1,49 @@
+# 节点 2：解析意图与改写问题（代码节点）
+# 触发条件：llm_rewrite 节点输出 text
+# 职责：解析 LLM 输出的 JSON，产出结构化变量 intent / rewritten_query
+# 容错：LLM 输出带 ```json 包裹或多余文字时仍可解析；解析失败兜底为 policy
+
+node:
+  id: "code_parse"
+  type: "code"
+  code_language: "python3"
+
+  code: |
+    import json
+
+
+    def main(text: str) -> dict:
+        """解析 LLM 输出的 JSON，提取意图与改写后的问题。
+
+        容错：LLM 输出可能带 ```json 包裹或前后缀文字，此处提取
+        第一个 { 到最后一个 } 之间的片段解析；解析失败时兜底为 policy。
+        """
+        try:
+            start_idx = text.find("{")
+            end_idx = text.rfind("}")
+            if 0 <= start_idx < end_idx:
+                data = json.loads(text[start_idx:end_idx + 1])
+            else:
+                data = {}
+        except Exception:
+            data = {}
+
+        intent = data.get("intent", "policy")
+        if intent not in ("greeting", "policy", "process", "data_operation"):
+            intent = "policy"
+
+        rewritten_query = (data.get("rewritten_query") or "").strip()
+        if not rewritten_query:
+            # 解析失败时回退为原始问题，保证流程不中断
+            rewritten_query = text.strip()
+
+        return {"intent": intent, "rewritten_query": rewritten_query}
+
+  # 输入
+  inputs:
+    text: "{{#llm_rewrite.text#}}"
+
+  # 输出
+  output:
+    intent: "string"
+    rewritten_query: "string"

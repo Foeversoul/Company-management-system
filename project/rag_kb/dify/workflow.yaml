@@ -1,0 +1,100 @@
+# Dify RAG 工作流配置（设计说明）
+# 完整可导入配置见：company_kb_chatbot.dsl.json（标准 Dify App DSL v0.7.0）
+# 本文件为人类可读的工作流设计说明，节点详情见 nodes/ 目录
+
+workflow:
+  name: "公司智能知识问答"
+  label: "company_kb_chatbot"
+  mode: "chat"              # 对话式应用
+  version: "0.7.0"          # DSL 版本规范（与 company_kb_chatbot.dsl.json 顶层 version 保持一致）
+
+  # ============ 触发条件（开始节点输入） ============
+  inputs:
+    - name: "query"             # 用户问题（必填）
+      type: "string"
+      required: true
+    - name: "user_id"           # 用户 ID（必填）
+      type: "string"
+      required: true
+    - name: "role_code"         # 角色编码 boss/finance/employee（必填）
+      type: "select"
+      required: true
+    - name: "department"        # 所属部门（可选）
+      type: "string"
+      required: false
+    - name: "history"           # 历史对话（可选，用于指代消解）
+      type: "array"
+      required: false
+
+  # ============ 节点定义 ============
+  # 数据流主线：
+  # start → llm_rewrite → code_parse → if_intent ─(greeting)→ llm_greeting → end_greeting
+  #                                      └──(false)→ if_dataop ─(data_operation)→ tmp_dataop → end_dataop
+  #                                                     └──(false)→ code_permission → kb_retrieval
+  #                                                     → if_context ─(非空)→ llm_answer → end_answer
+  #                                                                  └─(空)→ llm_fallback → end_fallback
+  nodes:
+    - id: "llm_rewrite"        # ① 意图识别与问题改写
+      type: "llm"
+      config_file: "nodes/01_llm_rewrite.yaml"
+
+    - id: "code_parse"         # ② 解析意图与改写问题（JSON 容错解析）
+      type: "code"
+      config_file: "nodes/02_code_parse.yaml"
+
+    - id: "if_intent"          # ③a 意图分支：问候
+      type: "if-else"
+      config_file: "nodes/03_if_intent.yaml"
+
+    - id: "if_dataop"          # ③b 意图分支：数据操作
+      type: "if-else"
+      config_file: "nodes/03_if_intent.yaml"
+
+    - id: "llm_greeting"       # ④ 问候回复
+      type: "llm"
+      config_file: "nodes/01_llm_rewrite.yaml"  # 模板同源，说明见 DSL
+
+    - id: "tmp_dataop"         # ⑤ 数据操作提示
+      type: "template-transform"
+      config_file: "company_kb_chatbot.dsl.json"  # 配置见 DSL 中 tmp_dataop 节点
+
+    - id: "code_permission"    # ⑥ 权限过滤（按角色构建 where 条件）
+      type: "code"
+      config_file: "nodes/04_code_permission.yaml"
+
+    - id: "kb_retrieval"       # ⑦ 知识库混合检索（Top-8）
+      type: "knowledge-retrieval"
+      config_file: "nodes/05_kb_retrieval.yaml"
+
+    - id: "if_context"         # ⑧ 上下文命中判断
+      type: "if-else"
+      config_file: "nodes/06_if_context.yaml"
+
+    - id: "llm_answer"         # ⑨ 生成回答
+      type: "llm"
+      config_file: "nodes/07_llm_answer.yaml"
+
+    - id: "llm_fallback"       # ⑩ 兜底引导回复（无"请咨询行政部"字样）
+      type: "llm"
+      config_file: "nodes/08_llm_fallback.yaml"
+
+  # ============ 输出规则（4 个结束分支） ============
+  output:
+    greeting:      "answer = llm_greeting.text（问候回复）"
+    data_operation: "answer = tmp_dataop.output（数据操作提示）"
+    answer:        "answer = llm_answer.text（基于知识库的正式回答）"
+    fallback:      "answer = llm_fallback.text（兜底引导）"
+
+  # ============ 错误处理机制 ============
+  error_handling:
+    - "LLM 输出非 JSON → code_parse 容错解析，失败兜底为 policy 意图，流程不中断"
+    - "知识库检索结果为空 → if_context 判断后走兜底引导分支"
+    - "LLM 调用失败 → Dify 自动重试 2 次；仍失败由上层/前端捕获提示"
+    - "权限过滤异常 → code 节点返回 where_filter=None（等同于 Boss 全量），由日志记录告警"
+
+  # ============ 可扩展性设计 ============
+  extensibility:
+    - "新增意图类型：增加一个 if-else 节点 + 对应处理分支即可，不影响主线"
+    - "新增文档领域：更新 code_permission 的权限矩阵与知识库 dataset 即可"
+    - "开启 Rerank：数据量增大后在 kb_retrieval 配置 reranking_model 与阈值"
+    - "接入流式输出：Dify chat 模式天然支持，无需改动工作流结构"
